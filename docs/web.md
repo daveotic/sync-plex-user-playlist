@@ -1,6 +1,6 @@
 # Managing sync groups
 
-Open [Playlist sync](http://127.0.0.1:8080) on the Docker host. The panel has no login. Keep the port on loopback.
+Open [Playlist sync](http://127.0.0.1:8080) on the Docker host. The panel has no login. For Dockge or other devices, see [LAN access](../README.md#lan-access).
 
 1. Edit **Default group** or select **+ New group**. Give each group a unique name.
 2. Check **Include admin** to sync the server owner's copy. Uncheck it to share only among selected users. Select at least two participants in total.

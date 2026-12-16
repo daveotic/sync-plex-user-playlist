@@ -44,6 +44,30 @@ class PanelTest(unittest.TestCase):
         self.assertTrue((self.folder / "run.request").exists())
         self.assertTrue(json.loads(self.request("/api/status"))["queued"])
 
+    @patch.dict(os.environ, ALLOWED_HOSTS="")
+    def test_automatic_lan_access(self):
+        for host in ("192.168.1.100:8080", "10.2.3.4", "172.16.0.1:8080",
+                     "172.31.255.254", "[fd00::1234]:8080", "[::1]", "LOCALHOST"):
+            with self.subTest(host=host):
+                self.assertIn("Playlist sync", self.request("/", headers={"Host": host}))
+        for host in ("172.15.1.1", "172.32.0.0", "8.8.8.8", "0.0.0.0",
+                     "192.168.1.100.example.org", "localhost:80@other.invalid",
+                     "localhost:65536", "[::1]:bad", "192.168.1.1/path"):
+            with self.subTest(host=host):
+                self.request("/", code=403, headers={"Host": host})
+        lan = {"Host": "192.168.1.100:8080"}
+        self.request("/api/run", {}, 403, lan)
+        self.request("/api/run", {}, headers={**lan, "X-Panel": "1"})
+
+    @patch.dict(os.environ, ALLOWED_HOSTS=" PlexBox.home.arpa, 192.168.1.100, ::1 ")
+    def test_explicit_hosts_replace_defaults(self):
+        for host in ("plexbox.HOME.arpa:8080", "192.168.1.100", "[::1]:8080"):
+            self.request("/api/status", headers={"Host": host})
+        for host in ("localhost", "192.168.1.101", "plexbox.home.arpa.example"):
+            self.request("/api/status", code=403, headers={"Host": host})
+            self.request("/api/run", {}, 403, {"Host": host, "X-Panel": "1"})
+        self.assertFalse((self.folder / "run.request").exists())
+
     def test_boundaries(self):
         self.request("/api/run", {}, 403, {})
         self.request("/api/status", code=403, headers={"Host": "other.invalid"})

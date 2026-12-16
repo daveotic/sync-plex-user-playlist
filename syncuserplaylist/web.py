@@ -1,5 +1,7 @@
 """Local control panel. Run independently of the sync worker."""
+import ipaddress
 import json
+import re
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -69,6 +71,43 @@ def group_response(items):
     return {"groups": items, "default_include_admin": groups.include_admin_default()}
 
 
+LAN_NETWORKS = tuple(ipaddress.ip_network(cidr) for cidr in
+                     ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+
+
+def host_allowed(authority):
+    """Match the HTTP destination, independently of the published Docker port."""
+    match = re.fullmatch(r"(?:\[([0-9a-fA-F:]+)\]|([a-zA-Z0-9._-]+))(?::([0-9]{1,5}))?", authority)
+    if not match or (match[3] and not 1 <= int(match[3]) <= 65535):
+        return False
+    host = (match[1] or match[2]).lower()
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if match[1]:
+            return False
+        address = None
+
+    override = os.getenv("ALLOWED_HOSTS", "").strip()
+    if override:
+        for entry in override.lower().split(","):
+            entry = entry.strip()
+            if entry.startswith("[") and entry.endswith("]"):
+                entry = entry[1:-1]
+            if host == entry:
+                return True
+            if address and ":" in entry:
+                try:
+                    if address == ipaddress.ip_address(entry):
+                        return True
+                except ValueError:
+                    continue
+        return False
+    return host == "localhost" or (address is not None and (
+        address.is_loopback or any(address in network for network in LAN_NETWORKS)
+    ))
+
+
 class Panel(BaseHTTPRequestHandler):
     def log_message(self, *args):
         # Never log query strings or headers.
@@ -91,12 +130,12 @@ class Panel(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def allowed(self):
-        host = self.headers.get("Host", "").lower()
-        return host.split(":")[0] in {"localhost", "127.0.0.1"} or host.startswith("[::1]:")
+        hosts = self.headers.get_all("Host", [])
+        return len(hosts) == 1 and host_allowed(hosts[0])
 
     def do_GET(self):
         if not self.allowed():
-            return self.reply(403, {})
+            return self.reply(403, {"error": "Host not allowed. Check ALLOWED_HOSTS."})
         if self.path in ASSETS:
             name, mime = ASSETS[self.path]
             return self.reply(200, (STATIC / name).read_bytes(), mime)
