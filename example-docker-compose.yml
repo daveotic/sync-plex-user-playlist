@@ -1,10 +1,11 @@
 x-sync: &sync
-  image: "${SYNC_IMAGE:-daveotic/syncuserplaylist:v0.2.0}"
+  image: "${SYNC_IMAGE:-daveotic/syncuserplaylist:v0.2.1}"
   restart: unless-stopped
   volumes:
     - "${SYNC_DATA_PATH:-./data}:/data"
   environment:
     SYNC_DATA_DIR: /data
+    ALLOWED_HOSTS: "${ALLOWED_HOSTS:-}"
     PLEX_URL: "${PLEX_URL:-}"
     PLEX_TOKEN: "${PLEX_TOKEN:-}"
     INCLUDE_ADMIN: "${INCLUDE_ADMIN:-1}"
@@ -21,4 +22,4 @@ services:
     <<: *sync
     command: ["python", "-u", "syncuserplaylist/web.py"]
     ports:
-      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"
