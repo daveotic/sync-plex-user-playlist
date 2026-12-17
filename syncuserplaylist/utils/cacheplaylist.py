@@ -50,7 +50,8 @@ def extract_playlist_info(playlist):
 
 def save_playlist_to_cache(
     playlist_info,
-    playlist
+    playlist,
+    directory=None
 ):
     """takes playlist dictonaries and plex api playlist objects and saves the information as feather files for metadata and items/
 
@@ -61,7 +62,7 @@ def save_playlist_to_cache(
     playlist_name = playlist.title
     sanitized_playlist_name = sanitize_filename(playlist_name)
     playlist_cache_filename = os.path.join(
-        cache_directory, f"{sanitized_playlist_name}_cache.feather"
+        directory or cache_directory, f"{sanitized_playlist_name}_cache.feather"
     )
 
     playlist_cache_filename_items = f"{playlist_cache_filename}_items"
@@ -69,6 +70,7 @@ def save_playlist_to_cache(
     old_playlist_cache_filename_items = f"{playlist_cache_filename}_items_old"
     old_playlist_cache_filename_metadata = f"{playlist_cache_filename}_metadata_old"
 
+    os.makedirs(directory or cache_directory, exist_ok=True)
     logging.info(f"saving cache for {playlist_name}...")
 
     items_df = pd.DataFrame(playlist_info["items"])
@@ -131,7 +133,8 @@ def save_playlist_to_cache(
 def load_playlist_from_cache(
     playlist,
     load_old,
-    is_test
+    is_test,
+    directory=None
 ):
     """Takes seralized cached data from feather files and converts them into usable dictionaries
 
@@ -149,7 +152,7 @@ def load_playlist_from_cache(
     if not is_test:
         try:
             playlist_cache_filename = os.path.join(
-                cache_directory, f"{sanitized_playlist_name}_cache.feather"
+                directory or cache_directory, f"{sanitized_playlist_name}_cache.feather"
             )
             if load_old:
                 items_df = feather.read_feather(playlist_cache_filename + "_items_old")
@@ -177,101 +180,7 @@ def load_playlist_from_cache(
                 f"An error occurred while loading the playlist {playlist_name} from cache! Error: {e}"
             )
 
-def update_playlist_summary(
-    playlist_cache,
-    target_playlist,
-    username,
-    is_test
-):
-    """Takes playlsit dictonary cache and updates the summary in the target playlist based off of it.
-
-    Args:
-        playlist_cache dict: dictonary of playlist data
-        target_playlist obj: plex api playlist object
-        username obj: plex api username object
-        is_test bool: bool indicating whether to run as test
-
-    Returns:
-        obj: updated playlsit object with newe summary.
-    """
-    if playlist_cache["summary"]:
-        try:
-            if not is_test:
-                target_playlist.editSummary(playlist_cache["summary"])
-            if not target_playlist.summary.strip():
-                print(
-                    f"Adding summary '{playlist_cache['summary']}' to '{target_playlist.title}'"
-                )
-            else:
-                print(
-                    f"Updated summary from '{target_playlist.summary}' to '{playlist_cache['summary']}'"
-                )
-        except:
-            print(
-                f"Failed to update description for '{username.username or username.title}' '{target_playlist.title}' playlist."
-            )
-    return target_playlist
-
-
-def update_plex_from_cache(
-    plex,
-    playlist_cache,
-    target_playlist,
-    username,
-    is_test
-):
-    """Updates plex playlist object from the cache by searching for the track by ID.
-
-    Args:
-        plex obj: plexserver endpoint
-        playlist_cache dict: playlists cache dictionary
-        target_playlist obj: plex api playlist object
-        username obj: plex api username object
-        is_test bool: bool indicating whether to run as test
-
-    Returns:
-        obj: updated plex playlist object with new tracks and with tracks that are no longer in updated playlist
-    """
-    cache_tracklist = []
-
-    if not is_test:
-        for cachedtrack in playlist_cache["items"]:
-            plex_track_obj = plex.library.sectionByID(
-                cachedtrack["librarySectionID"]
-            ).searchTracks(id=cachedtrack["ratingKey"])
-            for track in plex_track_obj:
-                cache_tracklist.append(track)
-                if track not in target_playlist.items():
-                    try:
-                        target_playlist.addItems(track)
-                        print(
-                            f"Adding '{track.title}' by '{track.artist().title}' to '{username.username or username.title}' '{target_playlist.title}' playlist."
-                        )
-                    except:
-                        print(
-                            f"Failed to add '{track.title}' by '{track.artist().title}'"
-                        )
-        for plextrack in target_playlist.items():
-            if plextrack not in cache_tracklist:
-                try:
-                    target_playlist.removeItems(plextrack)
-                    print(
-                        f"Removing '{plextrack.title}' by '{plextrack.artist().title}' from '{username.username or username.title}' '{target_playlist.title}' playlist."
-                    )
-                except:
-                    print(
-                        f"Failed to remove {plextrack.title}' by '{plextrack.artist().title}' from '{username.username or username.title}' '{target_playlist.title}' playlist."
-                    )
-
-        if target_playlist.summary != playlist_cache["summary"]:
-            update_playlist_summary(playlist_cache, target_playlist, username, is_test)
-    else:
-        logging.info("If not in test mode would update plex playlist from cache file")
-    return target_playlist
-
-# Key def to call
-
-def check_for_playlist_cache(playlist):
+def check_for_playlist_cache(playlist, directory=None):
     """ Checks if the playlist feather cache files exsit already for both metadata and items cache
 
     Args:
@@ -283,7 +192,7 @@ def check_for_playlist_cache(playlist):
     playlist_name = playlist.title
     sanitized_playlist_name = sanitize_filename(playlist_name)
     playlist_cache_filename = os.path.join(
-        cache_directory, f"{sanitized_playlist_name}_cache.feather"
+        directory or cache_directory, f"{sanitized_playlist_name}_cache.feather"
     )
 
     playlist_cache_filename_items = f"{playlist_cache_filename}_items"
@@ -311,154 +220,7 @@ def check_for_playlist_cache(playlist):
             f"An error occurred while loading the playlist {playlist_name} from cache! Error: {e}"
         )
 
-def make_playlist_cache(
-    playlist,
-    is_test
-):
-    """Runs the extract_playlist_info function and save_playlist_to_cache funtion on the playlist obj passed through.
-
-    Args:
-        playlist obj: Plex api playlist object
-        is_test bool: bool indicating whether to run as test
-    """
-    if not is_test:
-        playlist_info = extract_playlist_info(playlist=playlist)
-        save_playlist_to_cache(playlist_info=playlist_info, playlist=playlist)
-    print(f"Created cache for {playlist.title}")
-
-
-def delete_old_cache(
-    playlist_list,
-    is_test
-):
-    """Takes playlist list and compares to all cached feather files. If a cached playlist is no longer in the list it deletes the feather files.
-
-    Args:
-        playlist_list list: list of playlists titles
-        is_test bool: bool indicating whether to run as test
-    """
-    cache_list = []
-    if not is_test:
-        try:
-            for playlist_name in playlist_list:
-                file_name = f"{sanitize_filename(playlist_name)}_cache.feather"
-                cache_list.append(file_name + "_items")
-                cache_list.append(file_name + "_items_old")
-                cache_list.append(file_name + "_metadata")
-                cache_list.append(file_name + "_metadata_old")
-
-            for cache_file in os.listdir(cache_directory):
-                cache_file_path = os.path.join(cache_directory, cache_file)
-                if cache_file not in cache_list:
-                    try:
-                        if os.path.isfile(cache_file_path):
-                            print(f"Removing {cache_file} from cache storage")
-                            os.remove(cache_file_path)
-                    except Exception as e:
-                        logging.error(
-                            f"An error occurred while removing old playlist! Error: {e}"
-                        )
-                else:
-                    print(
-                        f"Playlist for {cache_file} cache still in playlsit sync list, skipping..."
-                    )
-
-        except Exception as e:
-            logging.error(f"An error occurred while removing old playlist! Error: {e}")
-    else:
-        logging.info("In test mode no cache needs to be removed.")
-
-
-def compare_tracks_to_cache(
-    plexserver,
-    playlist,
-    username,
-    is_test
-):
-    """Logic test to compare tracks in cache playlist file to the tracks in the playlist by track ID.
-    If the plex playlist needs new tracks or tracks removed it runs update_plex_from_cache.
-    If the playlist cache needs to be updated then it runs make_playlist_cache.
-
-
-    Args:
-        plexserver obj: plexserver endpoint
-        playlist obj: plex api playlist object
-        username obj: plex api username object
-        is_test bool: bool indicating whether to run as test
-    """
-    if not is_test:
-        playlist_name = playlist.title
-        logging.info(f"Reading {playlist_name} cache...")
-        cached_playlist = load_playlist_from_cache(
-            playlist=playlist, load_old=False, is_test=is_test
-        )
-        logging.info(f"Reading {playlist_name} old cache...")
-        old_cached_playlist = load_playlist_from_cache(
-            playlist=playlist, load_old=True, is_test=is_test
-        )
-
-        cached_track_list, old_cached_track_list = [], []
-
-        for cachedtrack in cached_playlist["items"]:
-            plex_track_obj = plexserver.library.sectionByID(
-                cachedtrack["librarySectionID"]
-            ).searchTracks(id=cachedtrack["ratingKey"])
-            for track in plex_track_obj:
-                cached_track_list.append(track)
-
-        for cachedtrack in old_cached_playlist["items"]:
-            plex_track_obj = plexserver.library.sectionByID(
-                cachedtrack["librarySectionID"]
-            ).searchTracks(id=cachedtrack["ratingKey"])
-            for track in plex_track_obj:
-                old_cached_track_list.append(track)
-
-        cache_length = len(cached_track_list)
-        old_cache_length = len(old_cached_track_list)
-        summary_changed = playlist.summary != cached_playlist["summary"]
-        old_summary_changed = playlist.summary == old_cached_playlist["summary"]
-        current_track_list = playlist.items()
-
-        if (
-            not set(cached_track_list).issubset(set(current_track_list))
-            and set(old_cached_track_list).issubset(set(current_track_list))
-            or (
-                cache_length != len(current_track_list)
-                and old_cache_length == len(current_track_list)
-            )
-            or (summary_changed and old_summary_changed)
-        ):
-            print("updating plex from cache")
-            update_plex_from_cache(
-                plex=plexserver,
-                playlist_cache=cached_playlist,
-                target_playlist=playlist,
-                username=username,
-                is_test=is_test,
-            )
-        elif (
-            not set(current_track_list).issubset(set(cached_track_list))
-            and not set(old_cached_track_list).issubset(set(current_track_list))
-            or (
-                cache_length != len(current_track_list)
-                or old_cache_length != len(current_track_list)
-            )
-            or (summary_changed and not old_summary_changed)
-        ):
-            print("the cached playlist needs to be updated")
-            make_playlist_cache(
-                playlist=playlist,
-                is_test=is_test
-            )
-        else:
-            print(f"no changes needed for '{username.username or username.title}'")
-    else:
-        logging.info(
-            "If not in test mode would compare both plex playlist from user/account to cache playlist. Based on set conditions it would update the other playlist accordingly."
-        )
-
-# ensures cache directories are in place for script to run properly
-
-cache_directory = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
-if not os.path.exists(cache_directory):
-    os.makedirs(cache_directory)
+cache_directory = os.environ.get("SYNC_DATA_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), ".cache"
+)
+os.makedirs(cache_directory, exist_ok=True)

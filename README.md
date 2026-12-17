@@ -1,89 +1,56 @@
-# Sync Plex User Playlists:
+# Sync Plex user playlists
 
-This project aims to sync playlists between users in Plex to allow for collaberation on editing playlists similar to other music platforms. It allows both the owner of the playlist and the shared users to add tracks, remove tracks, and edit the playlist summary. There is also an option to allow users to make playlist and add them to the main admin account. This code only syncs playlists between user in your plex server instance and **does not** sync to playlist outside of Plex.
+Keep regular audio playlists in sync within independent groups of accounts on one Plex server, with optional admin participation. Participants can change tracks, order and summaries. Cover art is off by default. Check **Sync cover** beside a playlist to share its uploaded cover. The worker matches playlists by title. Renaming or deleting an entire playlist does not propagate.
 
-## Requirments:
-1. Plex server address
-2. Plex token
-    - [How to get Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/ "Link to plex support page")
+## Start with Docker Compose
 
-## Instillation:
+If upgrading, **copy your old cache before recreating containers**. See [Moving existing data](#moving-existing-data).
 
-To run the code you will need docker or dock-compose. The docker images are a available [here](https://hub.docker.com/repository/docker/daveotic/syncuserplaylist/general "Link to docker hub").
+1. Copy [.env.example](.env.example) to `.env` beside `docker-compose.yml`. Enter the server URL reachable from Docker and the [owner's Plex token](https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/). Keep this file private.
+2. Set `USER_LIST` to a shared account and `PLAYLIST_LIST` to a disposable audio playlist. Leave `RUN_AS_TEST=1` for preview. Verify both accounts can see all the tracks. **A hidden track can look like a deletion.**
+3. Run `docker compose pull` and then `docker compose up -d`. Open [Playlist sync](http://127.0.0.1:8080) on the Docker host. The panel has no login. Keep it on loopback.
+4. Choose accounts and playlists for each [sync group](docs/web.md). Uncheck **Include admin** for user-only syncing and select at least two shared accounts. Click **Save groups** and **Sync all groups**. Review warnings in the panel and track counts with `docker compose logs syncuserplaylist`. Preview updates status without writing playlists or sync history.
+5. Open **Run settings** to adjust the delay and choose **No · Write to Plex** when ready. Click **Save run settings** and confirm. The worker syncs immediately on startup. Test both directions on disposable playlists before selecting your main playlists.
 
-### Docker Run:
+For worker-only use, run `docker compose up -d syncuserplaylist` from a stopped project. To stop just the panel, run `docker compose stop web`. Saved selections still apply.
 
-Include `http://` in PLEX_URL and remove all comments before running command.
+Both services use the same [Docker Hub image](https://hub.docker.com/r/daveotic/syncuserplaylist). This branch uses the `playlist-groups-web` tag. To update, run `docker compose pull` followed by `docker compose up -d`.
 
-~~~ bash
-docker run -d \
---name==syncuserplaylist \
--e PLEX_URL=<plex url> \
--e PLEX_TOKEN=<plex token> \
--e PLAYLIST_LIST=<list of playlist to sync> # format playlist1,playlist2 if blank will do all. \
--e USER_LIST=<list of users to sync to> # format user1,user2 if blank will do all. Admin is not needed. \
--e SYNC_USER_CREATED_PLAYLIST=<0 or 1> # 1 to sync a playlist from a user to the admin playlist. 1 is default \
--e RUN_AS_TEST=<0 or 1> # 1 to run as test 0 is default \
--e TIME_BETWEEN_RUNS=<any number of seconds between runs> # default is 1 second between runs. \
---restart unless-stopped \
-daveotic/syncuserplaylist:latest
-~~~
+For local development, run `docker build -f dockerfile -t syncuserplaylist:local .` and set `SYNC_IMAGE=syncuserplaylist:local` in `.env`. Run `docker compose up -d --pull never` after rebuilding.
 
-### Docker-Compose:
+## Configuration
 
-Docker-compose should follow this configuration below. You can refrence the [example-docker-compose.yml](example-docker-compose.yml) to set the docker up.
+| Variable | Meaning |
+| --- | --- |
+| `SYNC_IMAGE` | Optional image reference for both services. |
+| `SYNC_DATA_PATH` | Host folder for history, cover fingerprints, selections and status. Defaults to `./data`. An absolute path such as `D:/Plex/PlaylistSync` also works. |
+| `USER_LIST`, `PLAYLIST_LIST` | Comma-separated defaults. **Blank means all** for that list. Saved groups override both lists. |
+| `INCLUDE_ADMIN` | Defaults to 1. Set to 0 for user-only sync. Saved groups have individual admin settings. |
+| `SYNC_USER_CREATED_PLAYLIST` | For groups including the admin only. Set to 1 to include titles found only on shared accounts, or 0 to limit titles to those already on the owner account. |
+| `RUN_AS_TEST` | Compose defaults to 1 for preview. Set to 0 for live writes. |
+| `TIME_BETWEEN_RUNS` | Seconds after a run finishes. Compose defaults to 300. Zero repeats immediately. Manual requests wake the worker early. |
+| `WEB_PORT` | Local panel port, default 8080. |
 
-~~~ yml
-version: '3.3'
-services:
-  syncuserplaylist:
-    image: daveotic/syncuserplaylist:latest
-    container_name: syncuserplaylist
-    environment:
-      - PLEX_URL=<plex url>
-      - PLEX_TOKEN=<plex token>
-      - PLAYLIST_LIST=<list of playlist to sync> # format playlist1,playlist2 if blank will do all.
-      - USER_LIST=<list of users to sync to> # format user1,user2 if blank will do all. Admin is not needed.
-      - SYNC_USER_CREATED_PLAYLIST=<0 or 1> # 1 to sync a playlist from a user to the admin playlist. 1 is default
-      - RUN_AS_TEST=<0 or 1> # 1 to run as test 0 is default
-      - TIME_BETWEEN_RUNS=<any number of seconds between runs> # default is 1 second between runs.
-    restart: unless-stopped
-~~~
+Both run variables are optional defaults. The panel saves overrides independently in `runtime.json`. See [run settings](docs/web.md#run-settings) for details.
 
-Once the docker-compose file is created run it with
-~~~ bash
-docker-compose up
-~~~
+## Moving existing data
 
-## Folder Structure:
+Stop the old worker without removing its container. For the original Docker setup, run the following before replacing it, substituting the actual old container name if needed.
 
-~~~ bash
-SYNC-PLEX-USER-PLAYLIST
-├── syncuserplaylist # Folder containing all python scripts
-│   ├── utils
-│   │   ├── .cache # Folder generated to store all cache files
-│   │   ├── cacheplaylist.py
-│   │   └── plexsyncplaylist.py
-│   │
-│   └── run.py
-│
-├── .dockerignore
-├── .gitignore
-├── docker-compose.yml
-├── dockerfile
-├── example-docker-compose.yml
-├── LICENSE
-├── README.md
-└── requirements.txt
-~~~
+```sh
+docker stop syncuserplaylist
+mkdir data
+docker cp syncuserplaylist:/app/syncuserplaylist/utils/.cache/. ./data/
+```
 
-## Suggestions/Issues:
+For a local installation copy the contents of `syncuserplaylist/utils/.cache` instead. To relocate an existing bind mount, stop both services and copy the entire folder, including hidden files, to the new location. Set `SYNC_DATA_PATH` to that folder and run `docker compose up -d`. Confirm the original Feather files and any saved selections are present before enabling writes. Keep a backup and use a separate folder per server.
 
-If you are having issues or have suggestions on improvements leave an issue with as much info as you can. Thanks! :)
+Both containers mount the directory at `/data` via `SYNC_DATA_DIR`. Outside Docker the scripts use the original cache location unless this variable is set. Direct Python runs also default to preview and a 300-second interval.
 
-## Future Changes:
+## Behavior and verification
 
-I wasn't able to figure out to do these initially, but going to keep looking into possible solutions.
+- [Sync groups, admin participation and saved selections](docs/web.md)
+- [Track order, duplicate tracks and conflicting edits](docs/merge.md)
+- [Uploaded cover support and live checks](docs/covers.md)
 
-1. Able to sync playlist uploaded cover art across all users.
-2. Able to sync playlist names across all users.
+Run `python -m pip install -r requirements.txt pytest` and `python -m pytest -q` from the repository root. Tests use simulated accounts and temporary data. Live checks require a Plex server that supports switching users and accessing their playlist posters.

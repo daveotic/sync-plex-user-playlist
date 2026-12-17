@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playlist sync · Plex</title>
+<link rel="icon" type="image/png" href="/favicon-transparent.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><div><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M4 11h23l-6-6M28 21H5l6 6" fill="none" stroke="currentColor" stroke-width="4"/></svg> Playlist sync <small id="owner">Plex</small></div></header>
+<main>
+<section><div class="row"><div><p id="time">Last run</p><h1 id="state">Checking status…</h1></div>
+<button id="run" disabled>Sync all groups</button></div>
+<div id="issues"></div>
+<details id="covers" hidden>
+<summary id="cover-count">Cover conflicts</summary>
+<p>Pick one image per playlist. The next live run will copy it to all members of that group. Preview runs keep your choices without uploading.</p>
+<p id="cover-feedback" role="status"></p>
+<div id="comparisons"></div>
+</details>
+<details id="schedule">
+<summary>Run settings <span id="effective"></span></summary>
+<form id="runtime">
+<label>Run as test
+<select id="mode"><option value="" id="default-mode">Use environment</option>
+<option value="test">Yes · Preview only</option><option value="live">No · Write to Plex</option></select></label>
+<label>Time between runs (seconds)
+<input id="interval" type="number" min="0" step="any"></label>
+<button id="apply" disabled>Save run settings</button>
+</form>
+<p>Applies to all groups. Leave seconds blank to use the environment default. Zero repeats immediately.</p>
+<p id="run-feedback" role="status"></p>
+</details></section>
+<div class="row"><h2>Sync groups</h2><button id="refresh" class="quiet">Refresh lists</button></div>
+<p id="notice" role="alert"></p>
+<div id="workspace" hidden>
+<div class="layout">
+<aside>
+<button id="new">+ New group</button>
+<nav id="groups" aria-label="Sync groups"></nav>
+</aside>
+<div id="editor">
+<div class="row">
+<label for="name">Group name</label>
+<button id="remove" class="quiet">Delete group</button>
+</div>
+<input type="text" id="name" placeholder="Name this group">
+<label><input type="checkbox" id="admin"> Include admin <span id="admin-name"></span></label>
+<div id="choices"></div>
+</div>
+<article id="empty" hidden><h3>No sync groups</h3><p>Create a group to choose who shares each playlist.</p></article>
+</div>
+<footer class="row"><span id="feedback" role="status"></span><button id="discard" class="quiet" disabled>Discard changes</button><button id="save" disabled>Save groups</button></footer>
+</div>
+</main>
+</body>
+</html>
