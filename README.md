@@ -14,7 +14,7 @@ If upgrading, **copy your old cache before recreating containers**. See [Moving 
 
 For worker-only use, run `docker compose up -d syncuserplaylist` from a stopped project. To stop just the panel, run `docker compose stop web`. Saved selections still apply.
 
-Both services use the same [Docker Hub image](https://hub.docker.com/r/daveotic/syncuserplaylist). This branch uses the `playlist-groups-web` tag. To update, run `docker compose pull` followed by `docker compose up -d`.
+Both services use the same [Docker Hub image](https://hub.docker.com/r/daveotic/syncuserplaylist). This branch uses the `v0.2.0` tag. To update, run `docker compose pull` followed by `docker compose up -d`.
 
 For local development, run `docker build -f dockerfile -t syncuserplaylist:local .` and set `SYNC_IMAGE=syncuserplaylist:local` in `.env`. Run `docker compose up -d --pull never` after rebuilding.
 

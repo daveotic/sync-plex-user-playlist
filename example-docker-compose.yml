@@ -1,5 +1,5 @@
 x-sync: &sync
-  image: "${SYNC_IMAGE:-daveotic/syncuserplaylist:playlist-groups-web}"
+  image: "${SYNC_IMAGE:-daveotic/syncuserplaylist:v0.2.0}"
   restart: unless-stopped
   volumes:
     - "${SYNC_DATA_PATH:-./data}:/data"
